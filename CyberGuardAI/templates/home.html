@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CyberGuard AI - SOC Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { margin: 0; background: #0b1220; color: #e5e7eb; font-family: Arial, sans-serif; }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .title { font-size: 28px; margin-bottom: 16px; color: #60a5fa; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
+    .alert-details {
+      display: none;
+      background: #111827;
+      border: 1px solid #ef4444;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .alert-details.show { display: block; }
+    .alert-details h4 { margin: 0 0 10px; color: #fca5a5; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 12px; }
+    .detail-item b { color: #fecaca; }
+    .split-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mini-box { background: #0f172a; border: 1px solid #1f2937; border-radius: 8px; padding: 10px; }
+    .mini-box h4 { margin: 0 0 8px; color: #cbd5e1; font-size: 13px; }
+    .alarm-ok { color: #f87171; font-weight: 700; }
+    .alarm-idle { color: #34d399; font-weight: 700; }
+    .alert-banner {
+      display: none;
+      background: #7f1d1d;
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+    .alert-banner.show { display: block; }
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 14px; }
+    .label { color: #9ca3af; font-size: 12px; text-transform: uppercase; }
+    .value { font-size: 28px; font-weight: 700; margin-top: 6px; }
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .panel { background: #111827; border: 1px solid #1f2937; border-radius: 10px; padding: 12px; }
+    .panel h3 { margin: 0 0 10px; font-size: 16px; color: #93c5fd; }
+    .chart-box { height: 240px; }
+    .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    ul { margin: 0; padding-left: 18px; }
+    li { margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px; border-bottom: 1px solid #1f2937; text-align: left; }
+    th { color: #9ca3af; font-size: 11px; text-transform: uppercase; }
+    .attack { color: #f87171; font-weight: 700; }
+    .normal { color: #34d399; font-weight: 700; }
+    .mono { font-family: monospace; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">CyberGuard AI - Flow-based NIDS (SOC View)</div>
+    <div id="socAlert" class="alert-banner"></div>
+    <div id="socAlertDetails" class="alert-details">
+      <h4>Alert Details</h4>
+      <div class="detail-grid">
+        <div class="detail-item"><b>Attacker IP:</b> <span id="detailSrc">-</span></div>
+        <div class="detail-item"><b>Target IP:</b> <span id="detailDst">-</span></div>
+        <div class="detail-item"><b>Attack Type:</b> <span id="detailType">-</span></div>
+        <div class="detail-item"><b>Reason:</b> <span id="detailReason">-</span></div>
+        <div class="detail-item"><b>Time:</b> <span id="detailTime">-</span></div>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card"><div class="label">Total Flows</div><div id="totalFlows" class="value">0</div></div>
+      <div class="card"><div class="label">Attack Flows</div><div id="attackCount" class="value attack">0</div></div>
+      <div class="card"><div class="label">Normal Flows</div><div id="normalCount" class="value normal">0</div></div>
+      <div class="card"><div class="label">Attack Rate</div><div id="attackRate" class="value">0%</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h3>Attack Timeline (Last 1 Hour)</h3>
+        <div class="chart-box"><canvas id="timelineChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <h3>Attack vs Normal</h3>
+        <div class="chart-box"><canvas id="splitChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="lists">
+      <div class="panel"><h3>Top Attacker IPs</h3><ul id="attackerList"></ul></div>
+      <div class="panel">
+        <h3>Most Targeted Ports</h3>
+        <div class="split-box">
+          <div class="mini-box">
+            <h4>Port Intelligence</h4>
+            <ul id="portList"></ul>
+          </div>
+          <div class="mini-box">
+            <h4>Alarm System</h4>
+            <div id="alarmState" class="alarm-idle">No active alarm</div>
+            <div style="margin-top:8px;font-size:12px;color:#9ca3af;">
+              <div><b>Attacker:</b> <span id="alarmSrc">-</span></div>
+              <div><b>Target:</b> <span id="alarmDst">-</span></div>
+              <div><b>Type:</b> <span id="alarmType">-</span></div>
+              <div><b>Time:</b> <span id="alarmTime">-</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Live Flow Table</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Source IP</th><th>Destination IP</th><th>Host/Domain</th><th>Protocol</th>
+            <th>Attack Type</th><th>Result</th><th>Packets</th><th>Bytes</th><th>Duration</th>
+          </tr>
+        </thead>
+        <tbody id="flowTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let lastAlertId = null;
+
+    function playDashboardAlarm() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        for (let i = 0; i < 3; i++) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.value = 880 - (i * 80);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.2);
+          gain.gain.exponentialRampToValueAtTime(0.3, now + i * 0.2 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.2 + 0.16);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.2);
+          osc.stop(now + i * 0.2 + 0.18);
+        }
+      } catch (_) {}
+    }
+
+    const splitChart = new Chart(document.getElementById("splitChart"), {
+      type: "doughnut",
+      data: { labels: ["Attack", "Normal"], datasets: [{ data: [0, 0], backgroundColor: ["#ef4444", "#10b981"] }] },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+    const timelineChart = new Chart(document.getElementById("timelineChart"), {
+      type: "line",
+      data: { labels: [], datasets: [{ label: "Attack Flows", data: [], borderColor: "#f87171", fill: false }] },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+
+    function fillList(id, items, formatter) {
+      const el = document.getElementById(id);
+      el.innerHTML = "";
+      if (!items.length) { el.innerHTML = "<li>No data yet</li>"; return; }
+      items.forEach(item => {
+        const li = document.createElement("li");
+        li.textContent = formatter(item);
+        el.appendChild(li);
+      });
+    }
+
+    async function refreshSummary() {
+      const r = await fetch("/api/summary/");
+      const d = await r.json();
+      document.getElementById("totalFlows").textContent = d.total_flows;
+      document.getElementById("attackCount").textContent = d.attack;
+      document.getElementById("normalCount").textContent = d.normal;
+      const rate = d.total_flows ? ((d.attack * 100) / d.total_flows).toFixed(1) : "0.0";
+      document.getElementById("attackRate").textContent = `${rate}%`;
+      splitChart.data.datasets[0].data = [d.attack, d.normal];
+      splitChart.update();
+      fillList("attackerList", d.top_attackers || [], x => `${x.src_ip} (${x.count})`);
+      fillList("portList", d.most_targeted_ports || [], x => `Port ${x.dst_port} (${x.count})`);
+    }
+
+    async function refreshTimeline() {
+      const r = await fetch("/api/timeline/");
+      const d = await r.json();
+      timelineChart.data.labels = d.map(x => x.time);
+      timelineChart.data.datasets[0].data = d.map(x => x.count);
+      timelineChart.update();
+    }
+
+    async function refreshFlows() {
+      const r = await fetch("/api/live-flows/");
+      const rows = await r.json();
+      const table = document.getElementById("flowTable");
+      table.innerHTML = "";
+      rows.forEach(f => {
+        const tr = document.createElement("tr");
+        const cls = (f.result || "normal").toLowerCase();
+        tr.innerHTML = `
+          <td class="mono">${f.src_ip || "-"}</td>
+          <td class="mono">${f.dst_ip || "-"}</td>
+          <td>${f.host || "-"}</td>
+          <td>${f.protocol_name || "-"}</td>
+          <td>${f.attack_type || "Normal"}</td>
+          <td class="${cls}">${cls.toUpperCase()}</td>
+          <td>${f.total_packets || 0}</td>
+          <td>${f.total_bytes || 0}</td>
+          <td>${Number(f.flow_duration || 0).toFixed(2)}s</td>
+        `;
+        table.appendChild(tr);
+      });
+    }
+
+    async function refreshLatestAlert() {
+      const r = await fetch("/api/latest-alert/");
+      const d = await r.json();
+      const box = document.getElementById("socAlert");
+      const details = document.getElementById("socAlertDetails");
+      const alarmState = document.getElementById("alarmState");
+      if (!d.active) {
+        box.classList.remove("show");
+        box.textContent = "";
+        details.classList.remove("show");
+        alarmState.textContent = "No active alarm";
+        alarmState.className = "alarm-idle";
+        document.getElementById("alarmSrc").textContent = "-";
+        document.getElementById("alarmDst").textContent = "-";
+        document.getElementById("alarmType").textContent = "-";
+        document.getElementById("alarmTime").textContent = "-";
+        return;
+      }
+      box.classList.add("show");
+      details.classList.add("show");
+      box.textContent =
+        `SOC ALERT: ${d.attack_type} from ${d.src_ip} -> ${d.dst_ip}. Reason: ${d.reason} (at ${d.time})`;
+      alarmState.textContent = "ALARM ACTIVE";
+      alarmState.className = "alarm-ok";
+      document.getElementById("alarmSrc").textContent = d.src_ip || "-";
+      document.getElementById("alarmDst").textContent = d.dst_ip || "-";
+      document.getElementById("alarmType").textContent = d.attack_type || "-";
+      document.getElementById("alarmTime").textContent = d.time || "-";
+      document.getElementById("detailSrc").textContent = d.src_ip || "-";
+      document.getElementById("detailDst").textContent = d.dst_ip || "-";
+      document.getElementById("detailType").textContent = d.attack_type || "-";
+      document.getElementById("detailReason").textContent = d.reason || "-";
+      document.getElementById("detailTime").textContent = d.time || "-";
+      if (d.id && d.id !== lastAlertId) {
+        lastAlertId = d.id;
+        playDashboardAlarm();
+      }
+    }
+
+    async function tick() {
+      try {
+        await Promise.all([refreshSummary(), refreshTimeline(), refreshFlows(), refreshLatestAlert()]);
+      } catch (_) {}
+    }
+    setInterval(tick, 2000);
+    tick();
+  </script>
+</body>
+</html>
