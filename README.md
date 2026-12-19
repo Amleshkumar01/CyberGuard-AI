@@ -2,7 +2,7 @@
 
 AI-powered cybersecurity project built with Python.
 
-CyberGuard-AI is a defensive cybersecurity learning project that monitors network traffic, detects suspicious patterns, and visualizes activity on a live dashboard. It is designed for education and controlled lab use only.
+CyberGuard-AI is a flow-based Network Intrusion Detection System (NIDS) for education and controlled lab use. It captures packets, groups them into flows, computes flow features, predicts normal or suspicious activity with a machine-learning model, stores results in a Django database, and presents them on a SOC-style dashboard.
 
 ## Features
 
@@ -11,12 +11,12 @@ CyberGuard-AI is a defensive cybersecurity learning project that monitors networ
 - Detection modules for port scans, brute-force attempts, and suspicious DNS activity
 - Machine-learning traffic classification with a trained model
 - Alert engine, blocklist management, and CSV export
-- Separate simulation tools for testing detection in a controlled lab
+- Simulation tools for testing detection in a controlled lab
 
 ## Tech Stack
 
 - Python
-- Flask
+- Django
 - Scapy
 - scikit-learn
 - HTML, CSS, and JavaScript
@@ -27,10 +27,11 @@ CyberGuard-AI is a defensive cybersecurity learning project that monitors networ
 cd CyberGuardAI
 python -m venv venv
 pip install -r requirements.txt
-python app.py
+python manage.py migrate
+python manage.py runserver
 ```
 
-Then open http://127.0.0.1:5000 in your browser. Packet capture may require administrator/root privileges depending on your operating system. Only test detection features on systems and networks you own or have permission to test.
+Then open http://127.0.0.1:8000 in your browser. Packet capture may require administrator/root privileges depending on your operating system. Only test detection features on systems and networks you own or have permission to test.
 
 ## Author
 
